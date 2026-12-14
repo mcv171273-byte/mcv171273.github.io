@@ -1,0 +1,12 @@
+{
+  "name": "Sob Controle",
+  "short_name": "Sob Controle",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#9cc37a",
+  "theme_color": "#1f3b57",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<!--
+  Sob Controle — casca (GitHub Pages) — atalho.html
+  Versão 0.1a (14/12/2026) — EDIÇÃO PARA OUTRA FAMÍLIA (base: atalho 0.1 de 03/12/2026, sem mudança de função)
+  Porta de entrada para celulares Android antigos, onde o app "instalado" em tela cheia pode travar.
+  Esta página usa o manifest-atalho.json, em modo navegador ("browser"), e por isso o Chrome cria um
+  ATALHO SIMPLES (com o selinho do Chrome), que funciona em qualquer Android.
+  O app continua sendo um só: o atalho abre o index.html de sempre.
+  Como funciona:
+   - 1ª vez neste celular: mostra a instrução para criar o atalho e o botão "Abrir o app".
+   - Das próximas vezes: vai direto para o app.
+   - Para ver a instrução de novo: <endereço>/atalho.html?ajuda
+  Arquivos que acompanham: manifest-atalho.json, icon-192.png, icon-512.png, mascote.jpg.
+-->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#1f3b57">
+<title>Sob Controle</title>
+<link rel="manifest" href="manifest-atalho.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script>
+  // Já viu a instrução neste celular e não pediu ajuda: vai direto para o app.
+  (function () {
+    var pediuAjuda = /[?&]ajuda/.test(location.search);
+    var jaViu = false;
+    try { jaViu = localStorage.getItem('sobControleAtalho') === '1'; } catch (e) {}
+    if (jaViu && !pediuAjuda) location.replace('./');
+  })();
+</script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body { font-family: Arial, Helvetica, sans-serif; background: #eef3ea; color: #1f3b57;
+         display: flex; flex-direction: column; align-items: center; justify-content: center;
+         min-height: 100vh; padding: 24px; text-align: center; }
+  .caixa { max-width: 380px; width: 100%; }
+  .mascote { width: 150px; height: 150px; border-radius: 50%; object-fit: cover;
+             border: 5px solid #fff; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+  h1 { font-size: 28px; margin: 14px 0 18px; }
+  .passo { background: #fff; border-radius: 14px; padding: 16px; font-size: 19px; line-height: 1.45;
+           box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+  .passo b { white-space: nowrap; }
+  button { width: 100%; margin-top: 18px; padding: 16px; font-size: 20px; font-weight: bold;
+           color: #fff; background: #1f3b57; border: 0; border-radius: 12px; }
+</style>
+</head>
+<body>
+  <div class="caixa">
+    <img class="mascote" src="mascote.jpg" alt="">
+    <h1>Sob Controle</h1>
+    <div class="passo">
+      Toque em <b>⋮</b> (canto de cima)<br>e em <b>Adicionar à tela inicial</b>.
+    </div>
+    <button onclick="location.href='./'">Abrir o app</button>
+  </div>
+<script>
+  try { localStorage.setItem('sobControleAtalho', '1'); } catch (e) {}
+</script>
+</body>
+</html>

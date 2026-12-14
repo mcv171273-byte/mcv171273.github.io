@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<!--
+  Sob Controle — casca (GitHub Pages) — index.html
+  Versão 0.7a (14/12/2026) — EDIÇÃO PARA OUTRA FAMÍLIA (base: index 0.7 de 02/12/2026)
+  As telas moram aqui. O Apps Script é só o "motor": recebe pedidos (fetch) e responde em JSON.
+  Sem login Google no caminho, então funciona em celular logado em qualquer conta.
+  Telas: abrindo -> nome + PIN (só na primeira vez no aparelho) -> início -> falar -> conferir -> pronto.
+  Arquivos que acompanham: fundo.jpg, mascote.jpg, manifest.json, icon-192.png, icon-512.png.
+  O que muda em relação à 0.7:
+   - Endereço do motor em branco (COLE_AQUI_O_LINK_DO_MOTOR): colar o link /exec da implantação.
+   - Exemplos de frase genéricos.
+   - Valor: número grudado em letra (ex.: "3d") não é lido como valor.
+-->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#1f3b57">
+<title>Sob Controle</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font-family: Arial, Helvetica, sans-serif; background: #eef3ea; color: #1f3b57; }
+
+  /* Fundo de tela inteira (só nas telas Abrindo e PIN) */
+  #fundo { position: fixed; inset: 0; z-index: 0; background-color: #9cc37a;
+           background-size: cover; background-position: center top; }
+  #fundo.escondido { display: none; }
+
+  .tela { display: none; position: relative; z-index: 1; width: 100%; min-height: 100vh; min-height: 100dvh; }
+  .tela.ativa { display: flex; }
+
+  .tela.comFundo { flex-direction: column; justify-content: flex-end; align-items: center; padding: 16px 16px 28px; }
+  .cartao { width: 100%; max-width: 380px; padding: 20px 20px 16px; text-align: center;
+            background: rgba(255,255,255,.86); border-radius: 18px; box-shadow: 0 6px 20px rgba(0,0,0,.18); }
+
+  .tela.centro { flex-direction: column; justify-content: center; align-items: center; padding: 24px; text-align: center; }
+  .centro > * { max-width: 380px; width: 100%; }
+
+  .tela.form { flex-direction: column; align-items: center; padding: 18px 16px 28px; }
+  .form > * { max-width: 420px; width: 100%; }
+
+  .mascote { width: 190px !important; height: 190px; border-radius: 50%; object-fit: cover;
+             border: 5px solid #fff; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 22px; margin: 4px 0 12px; }
+  .centro h1 { margin-top: 16px; }
+  .sub { font-size: 16px; color: #5b6f80; margin: 0 0 16px; }
+  .rot { font-size: 14px; font-weight: bold; color: #5b6f80; margin: 14px 0 6px; text-align: left; }
+
+  input, select, textarea {
+    width: 100%; font-size: 18px; padding: 12px; border: 2px solid #b9c7d3; border-radius: 12px;
+    outline: none; background: #fff; color: #1f3b57; font-family: inherit;
+  }
+  input:focus, select:focus, textarea:focus { border-color: #1f3b57; }
+  input.pin { font-size: 30px; letter-spacing: 12px; text-align: center; }
+  textarea.frase { font-size: 22px; min-height: 140px; resize: none; }
+  input.valor { font-size: 28px; font-weight: bold; }
+
+  button.principal { width: 100%; margin-top: 16px; padding: 16px; font-size: 20px; font-weight: bold;
+                     color: #fff; background: #1f3b57; border: 0; border-radius: 12px; }
+  button.principal:disabled { background: #9fb0bf; }
+  button.secundario { width: 100%; margin-top: 10px; padding: 14px; font-size: 18px; font-weight: bold;
+                      color: #1f3b57; background: #fff; border: 2px solid #1f3b57; border-radius: 12px; }
+
+  /* Botões de escolha (a quem pertence / conta) */
+  .opcoes { display: flex; flex-wrap: wrap; gap: 8px; }
+  .opcoes button { flex: 1 1 30%; padding: 14px 6px; font-size: 16px; font-weight: bold;
+                   background: #fff; color: #1f3b57; border: 2px solid #b9c7d3; border-radius: 12px; }
+  .opcoes.grande button { font-size: 18px; padding: 18px 6px; }
+  .opcoes button.sel { background: #1f3b57; color: #fff; border-color: #1f3b57; }
+
+  .linha { display: flex; gap: 8px; }
+  .linha > div { flex: 1; }
+
+  .msg { min-height: 22px; margin-top: 10px; font-size: 16px; color: #b3261e; }
+  .dica { font-size: 15px; color: #5b6f80; margin: 8px 0 0; }
+  .link { margin-top: 24px; font-size: 15px; color: #5b6f80; text-decoration: underline; background: none; border: 0; }
+  .ok { font-size: 64px; color: #2e7d32; margin: 0; }
+
+  /* Início: 4 botões grandes */
+  .tres { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+  .tres button { padding: 18px 4px 14px; border: 0; border-radius: 16px; background: #1f3b57; color: #fff;
+                 font-size: 16px; font-weight: bold; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .tres button .ico { font-size: 34px; line-height: 1; }
+  .tres button:disabled { background: #9fb0bf; }
+
+  /* Ouvindo / lendo */
+  .bolha { width: 140px; height: 140px; border-radius: 50%; margin: 0 auto; background: #1f3b57; color: #fff;
+           display: flex; align-items: center; justify-content: center; font-size: 64px; animation: pulsar 1.2s infinite; }
+  @keyframes pulsar { 0% { box-shadow: 0 0 0 0 rgba(31,59,87,.45); } 70% { box-shadow: 0 0 0 26px rgba(31,59,87,0); } 100% { box-shadow: 0 0 0 0 rgba(31,59,87,0); } }
+</style>
+</head>
+<body>
+
+  <div id="fundo"></div>
+
+  <!-- Tela 1: abrindo -->
+  <div id="telaAbrindo" class="tela comFundo ativa">
+    <div class="cartao">
+      <h1>Sob Controle</h1>
+      <p id="subAbrindo" class="sub" style="margin:0">Abrindo…</p>
+    </div>
+  </div>
+
+  <!-- Tela 2: PIN -->
+  <div id="telaPin" class="tela comFundo">
+    <div class="cartao">
+      <h1>Sob Controle</h1>
+      <div id="blocoNomes">
+        <p class="sub">Quem é você?</p>
+        <div id="listaNomes" class="opcoes grande"></div>
+      </div>
+      <div id="blocoPin" style="display:none">
+        <p id="subPin" class="sub">Digite seu PIN</p>
+        <input id="pin" class="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off">
+        <button id="btnEntrar" class="principal" onclick="entrar()">Entrar</button>
+        <button class="link" style="margin-top:12px" onclick="escolherOutro()">Não é você?</button>
+      </div>
+      <div id="msgPin" class="msg"></div>
+    </div>
+  </div>
+
+  <!-- Tela 3: início -->
+  <div id="telaInicio" class="tela centro">
+    <div><img class="mascote" alt=""></div>
+    <h1 id="ola">Olá!</h1>
+    <p class="sub">Tudo sob controle.</p>
+    <div class="tres">
+      <button id="btnFalar"   disabled onclick="ouvir()"><span class="ico">🎤</span>Falar</button>
+      <button id="btnFoto"    disabled onclick="document.getElementById('arqFoto').click()"><span class="ico">📷</span>Foto</button>
+      <button id="btnGaleria" disabled onclick="document.getElementById('arqGaleria').click()"><span class="ico">🖼️</span>Galeria</button>
+      <button id="btnDigitar" disabled onclick="irParaFalar()"><span class="ico">⌨️</span>Digitar</button>
+    </div>
+    <input id="arqFoto" type="file" accept="image/*" capture="environment" style="display:none" onchange="fotoEscolhida(this, false)">
+    <input id="arqGaleria" type="file" accept="image/*" style="display:none" onchange="fotoEscolhida(this, true)">
+    <div id="msgInicio" class="msg"></div>
+    <button class="link" onclick="sair()">Sair deste celular</button>
+  </div>
+
+  <!-- Tela 4: falar -->
+  <div id="telaFalar" class="tela form">
+    <h2>O que foi?</h2>
+    <textarea id="frase" class="frase" placeholder="Toque no microfone do teclado e fale"></textarea>
+    <p class="dica">Ex.: <b>mercado 180 casa nubank</b></p>
+    <button class="principal" onclick="continuar()">Continuar</button>
+    <button class="link" onclick="mostrar('telaInicio')">Voltar</button>
+  </div>
+
+  <!-- Tela 4b: ouvindo -->
+  <div id="telaOuvindo" class="tela centro">
+    <div class="bolha">🎤</div>
+    <h2 style="margin-top:28px">Pode falar…</h2>
+    <p class="sub">Ex.: mercado 180 casa nubank</p>
+    <button class="secundario" onclick="pararDeOuvir()">Cancelar</button>
+  </div>
+
+  <!-- Tela 4c: lendo a foto -->
+  <div id="telaLendo" class="tela centro">
+    <div class="bolha">📷</div>
+    <h2 style="margin-top:28px">Lendo a foto…</h2>
+    <p class="sub">Leva alguns segundos.</p>
+  </div>
+
+  <!-- Tela 5: conferir -->
+  <div id="telaConferir" class="tela form">
+    <h2>Confere?</h2>
+
+    <div class="rot">Valor (R$)</div>
+    <input id="cValor" class="valor" inputmode="decimal" placeholder="0,00" oninput="atualizarGravar()">
+
+    <div class="rot">A quem pertence</div>
+    <div id="cEtiquetas" class="opcoes grande"></div>
+
+    <div class="rot">Conta</div>
+    <div id="cContas" class="opcoes"></div>
+
+    <div class="rot">Descrição</div>
+    <input id="cDescricao">
+
+    <div class="rot">Categoria</div>
+    <select id="cCategoria"></select>
+
+    <div class="linha">
+      <div><div class="rot">Tipo</div><select id="cTipo"></select></div>
+      <div><div class="rot">Data</div><input id="cData" type="date"></div>
+    </div>
+
+    <button id="btnGravar" class="principal" onclick="gravar()" disabled>Gravar</button>
+    <div id="msgConferir" class="msg"></div>
+    <button class="link" onclick="mostrar('telaInicio')">Voltar</button>
+  </div>
+
+  <!-- Tela 6: pronto -->
+  <div id="telaPronto" class="tela centro">
+    <p class="ok">✓</p>
+    <h1>Gravado</h1>
+    <p id="resumo" class="sub"></p>
+    <button class="principal" onclick="mostrar('telaInicio')">Lançar outro</button>
+  </div>
+
+<script>
+  // ---------- Motor (Apps Script) ----------
+  // COLE ENTRE AS ASPAS o link da implantação (App da Web), o que termina em /exec.
+  const APP_URL = 'COLE_AQUI_O_LINK_DO_MOTOR';
+
+  // Manda um pedido ao motor e devolve a resposta (JSON). Sem login Google.
+  // limiteSeg (opcional): desiste depois desse tempo (gera erro "tempo")
+  function api(acao, dados, limiteSeg) {
+    const corpo = Object.assign({ acao: acao }, dados || {});
+    const opcoes = {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(corpo)
+    };
+    let relogio = null;
+    if (limiteSeg && window.AbortController) {
+      const ctrl = new AbortController();
+      opcoes.signal = ctrl.signal;
+      relogio = setTimeout(function () { ctrl.abort(); }, limiteSeg * 1000);
+    }
+    return fetch(APP_URL, opcoes)
+      .then(function (r) { if (relogio) clearTimeout(relogio); return r.json(); })
+      .catch(function (e) { if (relogio) clearTimeout(relogio); throw e; });
+  }
+
+  // ---------- Imagens ----------
+  document.getElementById('fundo').style.backgroundImage = 'url(fundo.jpg)';
+  document.querySelectorAll('.mascote').forEach(function (i) { i.src = 'mascote.jpg'; });
+
+  const CHAVE = 'sobControleAparelho';
+  let LISTAS = null;                 // etiquetas, contas, categorias, tipos, ultimaConta
+  let escolha = { etiqueta: '', conta: '' };
+  let origemAtual = 'Voz';
+  let fotoAtual = '';
+  let fotoPendente = '';             // foto guardada mas não lida: vai junto no próximo lançamento
+  let nomeEscolhido = '';
+
+  // ---------- Navegação ----------
+  function mostrar(id) {
+    document.querySelectorAll('.tela').forEach(function (t) { t.classList.remove('ativa'); });
+    const tela = document.getElementById(id);
+    tela.classList.add('ativa');
+    document.getElementById('fundo').classList.toggle('escondido', !tela.classList.contains('comFundo'));
+    window.scrollTo(0, 0);
+  }
+
+  function lerCodigo()     { try { return localStorage.getItem(CHAVE); } catch (e) { return null; } }
+  function guardarCodigo(c){ try { localStorage.setItem(CHAVE, c); } catch (e) {} }
+  function apagarCodigo()  { try { localStorage.removeItem(CHAVE); } catch (e) {} }
+
+  // ---------- Abertura e PIN ----------
+  function irParaInicio(nome) {
+    document.getElementById('ola').textContent = 'Olá, ' + nome + '!';
+    mostrar('telaInicio');
+    carregar();
+  }
+
+  function irParaPin() {
+    document.getElementById('pin').value = '';
+    document.getElementById('msgPin').textContent = '';
+    escolherOutro();
+    mostrar('telaPin');
+    const lista = document.getElementById('listaNomes');
+    lista.innerHTML = '';
+    api('nomes')
+      .then(function (r) {
+        if (!r || !r.ok) { document.getElementById('msgPin').textContent = 'Erro ao carregar os nomes.'; return; }
+        if (!r.nomes.length) { document.getElementById('msgPin').textContent = 'Nenhum nome com PIN na aba Usuários.'; return; }
+        r.nomes.forEach(function (n) {
+          const b = document.createElement('button');
+          b.type = 'button'; b.textContent = n;
+          b.onclick = function () { escolherNome(n); };
+          lista.appendChild(b);
+        });
+      })
+      .catch(function () { document.getElementById('msgPin').textContent = 'Sem conexão. Feche e abra de novo.'; });
+  }
+
+  function escolherNome(n) {
+    nomeEscolhido = n;
+    document.getElementById('subPin').textContent = 'Olá, ' + n + '! Digite seu PIN';
+    document.getElementById('blocoNomes').style.display = 'none';
+    document.getElementById('blocoPin').style.display = 'block';
+    document.getElementById('msgPin').textContent = '';
+    setTimeout(function () { document.getElementById('pin').focus(); }, 100);
+  }
+
+  function escolherOutro() {
+    nomeEscolhido = '';
+    document.getElementById('pin').value = '';
+    document.getElementById('blocoPin').style.display = 'none';
+    document.getElementById('blocoNomes').style.display = 'block';
+  }
+
+  function iniciar() {
+    if (APP_URL.indexOf('/exec') < 0) {
+      document.getElementById('subAbrindo').textContent = 'Falta colar o link do motor no index.html.';
+      return;
+    }
+    const codigo = lerCodigo();
+    if (!codigo) { irParaPin(); return; }
+    api('validar', { codigo: codigo })
+      .then(function (r) {
+        if (r && r.ok) irParaInicio(r.nome);
+        else { apagarCodigo(); irParaPin(); }
+      })
+      .catch(function () { irParaPin(); });
+  }
+
+  function entrar() {
+    const pin = document.getElementById('pin').value.trim();
+    const btn = document.getElementById('btnEntrar');
+    const msg = document.getElementById('msgPin');
+    if (!pin) { msg.textContent = 'Digite o PIN.'; return; }
+    btn.disabled = true; msg.textContent = '';
+    api('entrar', { pin: pin, nome: nomeEscolhido })
+      .then(function (r) {
+        btn.disabled = false;
+        if (r && r.ok) { guardarCodigo(r.codigo); irParaInicio(r.nome); }
+        else { msg.textContent = (r && r.msg) || 'Não deu certo.'; document.getElementById('pin').value = ''; }
+      })
+      .catch(function () { btn.disabled = false; msg.textContent = 'Sem conexão. Tente de novo.'; });
+  }
+
+  function sair() {
+    const codigo = lerCodigo();
+    apagarCodigo(); LISTAS = null;
+    irParaPin();
+    if (codigo) api('sair', { codigo: codigo }).catch(function () {});
+  }
+
+  // ---------- Carregar listas da planilha ----------
+  function botoesInicio(ligar) {
+    ['btnFalar', 'btnFoto', 'btnGaleria', 'btnDigitar'].forEach(function (id) { document.getElementById(id).disabled = !ligar; });
+  }
+  function botoesFoto(ligar) {
+    ['btnFoto', 'btnGaleria'].forEach(function (id) { document.getElementById(id).disabled = !ligar; });
+  }
+
+  function carregar() {
+    const msg = document.getElementById('msgInicio');
+    botoesInicio(false); msg.textContent = 'Carregando…';
+    api('listas', { codigo: lerCodigo() })
+      .then(function (r) {
+        if (r && r.ok) { LISTAS = r; botoesInicio(true); msg.textContent = ''; }
+        else { msg.textContent = (r && r.msg) || 'Erro ao carregar.'; }
+      })
+      .catch(function () { msg.textContent = 'Sem conexão. Feche e abra de novo.'; });
+  }
+
+  // ---------- Falar (reconhecimento de voz do Chrome) ----------
+  let reconhecedor = null;
+
+  function ouvir() {
+    const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!R) { irParaFalar(); return; }            // sem suporte: usa o microfone do teclado
+    try {
+      reconhecedor = new R();
+      reconhecedor.lang = 'pt-BR';
+      reconhecedor.interimResults = false;
+      reconhecedor.maxAlternatives = 1;
+      let ouviu = false;
+      reconhecedor.onresult = function (ev) {
+        ouviu = true;
+        const frase = ev.results[0][0].transcript || '';
+        origemAtual = 'Voz'; fotoAtual = fotoPendente;
+        preencherConferencia(entenderFrase(frase), frase);
+        mostrar('telaConferir');
+      };
+      reconhecedor.onerror = function () { if (!ouviu) irParaFalar(); };
+      reconhecedor.onend = function () {
+        if (!ouviu && document.getElementById('telaOuvindo').classList.contains('ativa')) irParaFalar();
+      };
+      mostrar('telaOuvindo');
+      reconhecedor.start();
+    } catch (e) { irParaFalar(); }
+  }
+
+  function pararDeOuvir() {
+    try { if (reconhecedor) { reconhecedor.onend = null; reconhecedor.abort(); } } catch (e) {}
+    mostrar('telaInicio');
+  }
+
+  // ---------- Foto ----------
+  // Reduz a foto no celular (lado maior 1280 px, JPEG) para subir rápido
+  function reduzirFoto(arquivo) {
+    return new Promise(function (ok, falha) {
+      const img = new Image();
+      const url = URL.createObjectURL(arquivo);
+      img.onload = function () {
+        const max = 1280;
+        let w = img.naturalWidth, h = img.naturalHeight;
+        if (w > h && w > max) { h = Math.round(h * max / w); w = max; }
+        else if (h >= w && h > max) { w = Math.round(w * max / h); h = max; }
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(url);
+        ok(c.toDataURL('image/jpeg', 0.75).split(',')[1]);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); falha(new Error('imagem')); };
+      img.src = url;
+    });
+  }
+
+  function dataDoArquivo(arq) {
+    if (!arq.lastModified) return hojeMais(0);
+    const d = new Date(arq.lastModified);
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+
+  function fotoEscolhida(input, daGaleria) {
+    const arq = input.files && input.files[0];
+    input.value = '';
+    if (!arq) return;
+    const dataReserva = daGaleria ? dataDoArquivo(arq) : hojeMais(0);
+    mostrar('telaLendo');
+    reduzirFoto(arq)
+      .then(function (b64) { return api('foto', { codigo: lerCodigo(), imagem: b64 }, 30); })
+      .then(function (r) {
+        if (!r || !r.ok) { mostrar('telaInicio'); document.getElementById('msgInicio').textContent = (r && r.msg) || 'Não deu certo.'; return; }
+        if (!r.lido) {
+          // Principal e reserva falharam: volta ao início, sem foto até gravar este lançamento
+          fotoPendente = r.foto || '';
+          botoesFoto(false);
+          mostrar('telaInicio');
+          document.getElementById('msgInicio').textContent = 'Não consegui ler a foto.';
+          return;
+        }
+        origemAtual = 'Foto'; fotoAtual = r.foto || '';
+        const l = r.lido;
+        const base = {
+          valor: Number(l.total) || 0,
+          conta: LISTAS.ultimaConta || '',
+          etiqueta: '',                               // sem chute: obriga um toque
+          categoria: l.categoria || 'Outros',
+          tipo: l.tipo || 'Saída',
+          data: l.data || dataReserva
+        };
+        preencherConferencia(base, l.loja || '');
+        if (r.aviso) document.getElementById('msgConferir').textContent = r.aviso;
+        mostrar('telaConferir');
+      })
+      .catch(function (e) {
+        mostrar('telaInicio');
+        if (e && e.name === 'AbortError') {
+          // Passou de 30 s: mesma regra de quando não consegue ler
+          botoesFoto(false);
+          document.getElementById('msgInicio').textContent = 'Não consegui ler a foto.';
+        } else {
+          document.getElementById('msgInicio').textContent = 'Sem conexão. Tente de novo.';
+        }
+      });
+  }
+
+  // ---------- Falar ----------
+  function irParaFalar() {
+    document.getElementById('frase').value = '';
+    mostrar('telaFalar');
+    setTimeout(function () { document.getElementById('frase').focus(); }, 150);
+  }
+
+  function continuar() {
+    const frase = document.getElementById('frase').value.trim();
+    origemAtual = 'Manual'; fotoAtual = fotoPendente;
+    preencherConferencia(entenderFrase(frase), frase);
+    mostrar('telaConferir');
+  }
+
+  // ---------- Regra simples ----------
+  function semAcento(t) {
+    return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  }
+  function escaparRegex(t) { return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+  // Procura, entre os itens, a palavra-chave mais longa que aparece na frase (palavra inteira)
+  function acharItem(textoNorm, itens) {
+    let melhor = null, tam = 0, chave = '';
+    itens.forEach(function (it) {
+      it.palavras.forEach(function (p) {
+        const pn = semAcento(p);
+        if (!pn) return;
+        const re = new RegExp('(^|[^a-z0-9])' + escaparRegex(pn) + '($|[^a-z0-9])');
+        if (re.test(textoNorm) && pn.length > tam) { melhor = it.nome; tam = pn.length; chave = pn; }
+      });
+    });
+    return { nome: melhor, chave: chave };
+  }
+
+  // Primeiro número que NÃO está grudado em letra ("3d", "2x" não contam como valor)
+  function lerValor(texto) {
+    const re = /(\d+(?:[.,]\d+)*)([a-z]*)/g;
+    let m;
+    while ((m = re.exec(texto)) && m[2]) { /* pula número grudado em letra */ }
+    if (!m) return 0;
+    let s = m[1];
+    if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.');
+    else if (/\.\d{1,2}$/.test(s)) { /* 180.50 -> decimal */ }
+    else s = s.replace(/\./g, '');
+    let v = parseFloat(s) || 0;
+    // "180 reais e 50 centavos", "58 reais e 63", "58 e 63"
+    const resto = texto.slice(m.index + m[1].length);
+    const c = /^\s*(?:reais)?\s*e\s*(\d{1,2})(?!\d)/.exec(resto);
+    if (c && v === Math.floor(v)) v += Number(c[1]) / 100;
+    return Math.round(v * 100) / 100;
+  }
+
+  function hojeMais(dias) {
+    const d = new Date(); d.setDate(d.getDate() + dias);
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+
+  function entenderFrase(frase) {
+    let t = semAcento(frase);
+
+    // Conta primeiro, e tira as palavras dela do texto (para número da conta não virar valor)
+    const conta = acharItem(t, LISTAS.contas);
+    if (conta.chave) t = t.replace(conta.chave, ' ');
+
+    // Etiqueta: também sai do texto (ex.: "impressão 3d" não vira valor 3)
+    const etiqueta  = acharItem(t, LISTAS.etiquetas);
+    if (etiqueta.chave) t = t.replace(etiqueta.chave, ' ');
+    const categoria = acharItem(t, LISTAS.categorias);
+
+    let tipo = 'Saída';
+    if (/\bfatura\b/.test(t)) tipo = 'Pagamento de fatura';
+    else if (/\b(transferi|transferencia|transferir|reembolso|reembolsei|reembolsar)\b/.test(t)) tipo = 'Transferência';
+    else if (/\b(recebi|recebimento|entrada|entrou|salario|venda|vendas)\b/.test(t)) tipo = 'Entrada';
+
+    let data = hojeMais(0);
+    if (/\banteontem\b/.test(t)) data = hojeMais(-2);
+    else if (/\bontem\b/.test(t)) data = hojeMais(-1);
+
+    return {
+      valor: lerValor(t),
+      conta: conta.nome || LISTAS.ultimaConta || '',
+      etiqueta: etiqueta.nome || '',           // sem chute: obriga um toque
+      categoria: categoria.nome || 'Outros',
+      tipo: tipo,
+      data: data
+    };
+  }
+
+  // ---------- Conferir ----------
+  function montarOpcoes(divId, itens, campo) {
+    const div = document.getElementById(divId);
+    div.innerHTML = '';
+    itens.forEach(function (it) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = it.nome;
+      if (escolha[campo] === it.nome) b.classList.add('sel');
+      b.onclick = function () {
+        escolha[campo] = it.nome;
+        div.querySelectorAll('button').forEach(function (x) { x.classList.remove('sel'); });
+        b.classList.add('sel');
+        atualizarGravar();
+      };
+      div.appendChild(b);
+    });
+  }
+
+  function preencherSelect(id, valores, atual) {
+    const s = document.getElementById(id);
+    s.innerHTML = '';
+    valores.forEach(function (v) {
+      const o = document.createElement('option'); o.value = v; o.textContent = v;
+      if (v === atual) o.selected = true;
+      s.appendChild(o);
+    });
+  }
+
+  function formatarValor(v) { return v ? v.toFixed(2).replace('.', ',') : ''; }
+  function lerValorCampo() {
+    let s = document.getElementById('cValor').value.trim().replace(/\s/g, '');
+    if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.');
+    return Math.round((parseFloat(s) || 0) * 100) / 100;
+  }
+
+  function preencherConferencia(r, frase) {
+    escolha.etiqueta = r.etiqueta;
+    escolha.conta = r.conta;
+    document.getElementById('cValor').value = formatarValor(r.valor);
+    document.getElementById('cDescricao').value = frase ? frase.charAt(0).toUpperCase() + frase.slice(1) : '';
+    montarOpcoes('cEtiquetas', LISTAS.etiquetas, 'etiqueta');
+    montarOpcoes('cContas', LISTAS.contas, 'conta');
+    preencherSelect('cCategoria', LISTAS.categorias.map(function (c) { return c.nome; }), r.categoria);
+    preencherSelect('cTipo', LISTAS.tipos, r.tipo);
+    document.getElementById('cData').value = r.data;
+    document.getElementById('msgConferir').textContent = '';
+    atualizarGravar();
+  }
+
+  function atualizarGravar() {
+    document.getElementById('btnGravar').disabled =
+      !(lerValorCampo() > 0 && escolha.etiqueta && escolha.conta);
+  }
+
+  function gravar() {
+    const btn = document.getElementById('btnGravar');
+    const msg = document.getElementById('msgConferir');
+    const d = {
+      valor: lerValorCampo(),
+      etiqueta: escolha.etiqueta,
+      conta: escolha.conta,
+      descricao: document.getElementById('cDescricao').value,
+      categoria: document.getElementById('cCategoria').value,
+      tipo: document.getElementById('cTipo').value,
+      data: document.getElementById('cData').value,
+      origem: origemAtual,
+      foto: fotoAtual
+    };
+    btn.disabled = true; btn.textContent = 'Gravando…'; msg.textContent = '';
+    api('gravar', { codigo: lerCodigo(), dados: d })
+      .then(function (r) {
+        btn.textContent = 'Gravar';
+        if (r && r.ok) {
+          LISTAS.ultimaConta = d.conta;
+          fotoPendente = ''; botoesFoto(true);
+          document.getElementById('msgInicio').textContent = '';
+          document.getElementById('resumo').textContent =
+            'R$ ' + formatarValor(d.valor) + ' · ' + d.etiqueta + ' · ' + d.conta;
+          mostrar('telaPronto');
+        } else { btn.disabled = false; msg.textContent = (r && r.msg) || 'Não gravou.'; }
+      })
+      .catch(function () { btn.disabled = false; btn.textContent = 'Gravar'; msg.textContent = 'Sem conexão. Tente de novo.'; });
+  }
+
+  document.getElementById('pin').addEventListener('keyup', function (e) { if (e.key === 'Enter') entrar(); });
+
+  iniciar();
+</script>
+</body>
+</html>

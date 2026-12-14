@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<!--
+  Sob Controle — casca (GitHub Pages) — pc.html
+  Versão 0.2a (14/12/2026) — EDIÇÃO PARA OUTRA FAMÍLIA (base: pc.html 0.2 de 06/12/2026)
+  O que muda em relação à 0.2: endereço do motor em branco (COLE_AQUI_O_LINK_DO_MOTOR);
+  o passo 4 mostra o nome do negócio que estiver na aba Etiquetas.
+  Mesma casca, mesmo motor (Apps Script por fetch), mesma planilha e mesmo login (nome + PIN) do celular.
+  Passos do mês: 1 Importar extratos · 2 Classificar · 3 Fechar o mês (em breve) · 4 Visão do mês (em breve).
+  1 Importar: lê o CSV da CONTA Nubank (Data, Valor, Identificador, Descrição), aceita vários meses de uma vez,
+    MASCARA o número de conta de terceiros antes de mandar ao motor, mostra a conferência (novas × já importadas)
+    e só grava com o toque em Gravar. O nome do arquivo é ignorado (ele traz o número da conta).
+    Itaú e faturas de cartão: ainda não.
+  2 Classificar: linhas "Sem classificar" agrupadas por quem recebeu/pagou + sentido; um toque classifica o grupo
+    (dá para desmarcar linhas); "lembrar" cria a regra para as próximas importações.
+  Sem IA. Arquivos que acompanham: mascote.jpg, icon-192.png.
+-->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1f3b57">
+<title>Sob Controle · PC</title>
+<link rel="icon" href="icon-192.png">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font-family: Arial, Helvetica, sans-serif; background: #eef3ea; color: #1f3b57; font-size: 16px; min-height: 100vh; }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 24px; background: #1f3b57; color: #fff; position: sticky; top: 0; z-index: 5; }
+  header img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; border: 2px solid #fff; }
+  header .tit { flex: 1; }
+  header .tit b { font-size: 20px; display: block; }
+  header .tit small { font-size: 13px; opacity: .8; }
+  header button { background: none; border: 1px solid rgba(255,255,255,.6); color: #fff; border-radius: 10px; padding: 8px 14px; font-size: 15px; font-weight: bold; cursor: pointer; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px; }
+  .tela { display: none; }
+  .tela.ativa { display: block; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  h2 { font-size: 21px; margin: 0 0 12px; }
+  .sub { color: #5b6f80; margin: 0 0 18px; }
+
+  /* Login */
+  .login { max-width: 380px; margin: 40px auto; background: #fff; border-radius: 18px; padding: 24px; text-align: center; box-shadow: 0 6px 20px rgba(0,0,0,.12); }
+  .login img { width: 150px; height: 150px; border-radius: 50%; object-fit: cover; border: 5px solid #fff; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+  input.pin { width: 100%; font-size: 28px; letter-spacing: 10px; text-align: center; padding: 10px; border: 2px solid #b9c7d3; border-radius: 12px; margin-top: 8px; }
+
+  /* Botões */
+  .btn { display: inline-block; padding: 12px 20px; font-size: 17px; font-weight: bold; color: #fff; background: #1f3b57; border: 0; border-radius: 12px; cursor: pointer; }
+  .btn:disabled { background: #9fb0bf; cursor: default; }
+  .btn.sec { color: #1f3b57; background: #fff; border: 2px solid #1f3b57; }
+  .btn.largo { width: 100%; margin-top: 14px; }
+  .link { background: none; border: 0; color: #5b6f80; text-decoration: underline; font-size: 15px; cursor: pointer; padding: 8px 0; }
+  .opcoes { display: flex; flex-wrap: wrap; gap: 8px; }
+  .opcoes button { padding: 10px 16px; font-size: 16px; font-weight: bold; background: #fff; color: #1f3b57; border: 2px solid #b9c7d3; border-radius: 12px; cursor: pointer; }
+  .opcoes button.sel { background: #1f3b57; color: #fff; border-color: #1f3b57; }
+  .opcoes.grande button { flex: 1 1 30%; padding: 14px 6px; font-size: 18px; }
+
+  /* Passo a passo */
+  .passos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .passo { background: #fff; border: 2px solid #d5dfe7; border-radius: 16px; padding: 18px; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+  .passo .n { display: inline-flex; width: 34px; height: 34px; border-radius: 50%; align-items: center; justify-content: center; background: #d5dfe7; font-weight: bold; margin-bottom: 10px; }
+  .passo b { display: block; font-size: 18px; margin-bottom: 6px; }
+  .passo small { display: block; color: #5b6f80; font-size: 14px; line-height: 1.35; }
+  .passo.prox { border-color: #1f3b57; box-shadow: 0 0 0 3px rgba(31,59,87,.18); }
+  .passo.prox .n { background: #1f3b57; color: #fff; }
+  .passo:disabled { opacity: .5; cursor: default; }
+  .apoio { margin-top: 22px; padding: 14px 18px; background: #fff; border-radius: 14px; color: #5b6f80; font-size: 15px; }
+  .apoio a { color: #1f3b57; font-weight: bold; }
+
+  /* Avisos com ícone */
+  .msg { border-radius: 10px; padding: 10px 14px; margin: 12px 0; font-weight: bold; }
+  .msg:empty { display: none; }
+  .msg.ok { background: #dcebd2; color: #2e6b22; }
+  .msg.ok::before { content: "✓ "; }
+  .msg.erro { background: #f8dcd6; color: #b3261e; }
+  .msg.erro::before { content: "✕ "; }
+  .msg.aviso { background: #fbe9c8; color: #7a4a05; }
+  .msg.aviso::before { content: "⚠ "; }
+
+  /* Importar */
+  .solta { display: block; border: 3px dashed #9fb0bf; border-radius: 16px; background: #fff; padding: 34px; text-align: center; cursor: pointer; }
+  .solta.em { border-color: #1f3b57; background: #f3f7fb; }
+  .solta b { font-size: 19px; display: block; margin-bottom: 6px; }
+  .bloco { background: #fff; border-radius: 16px; padding: 18px; margin-top: 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #e3e9ee; vertical-align: top; }
+  th { background: #f3f7fb; position: sticky; top: 0; }
+  td.v, th.v { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .neg { color: #b3261e; }
+  .pos { color: #2e6b22; }
+  .rolar { max-height: 420px; overflow: auto; border: 1px solid #e3e9ee; border-radius: 10px; }
+
+  /* Classificar */
+  .topo { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
+  .num { background: #fff; border-radius: 14px; padding: 14px 18px; min-width: 190px; }
+  .num b { display: block; font-size: 24px; }
+  .num small { color: #5b6f80; }
+  .num.forte { background: #1f3b57; color: #fff; }
+  .num.forte small { color: #d5dfe7; }
+  .grupo { background: #fff; border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; border-left: 6px solid #b9c7d3; }
+  .grupo.entrada { border-left-color: #2e6b22; }
+  .grupo.saida { border-left-color: #b3261e; }
+  .grupo .cab { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .grupo .cab b { font-size: 18px; flex: 1; min-width: 240px; }
+  .grupo .cab span { color: #5b6f80; }
+  .grupo .cab .tot { font-weight: bold; font-size: 18px; color: #1f3b57; }
+  .grupo .ctl { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+  .grupo select { font-size: 15px; padding: 8px; border: 2px solid #b9c7d3; border-radius: 10px; background: #fff; color: #1f3b57; }
+  .grupo label.lemb { font-size: 15px; color: #5b6f80; display: flex; align-items: center; gap: 6px; }
+  .grupo .linhas { margin-top: 10px; }
+  .filtro { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; color: #5b6f80; }
+  .filtro select { font-size: 15px; padding: 6px; border-radius: 8px; }
+  .rodape { text-align: center; color: #5b6f80; font-size: 13px; margin: 30px 0 10px; }
+  @media (max-width: 800px) { .passos { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+
+<header id="topo" style="display:none">
+  <img class="mascote" alt="">
+  <div class="tit"><b>Sob Controle</b><small id="hdNome"></small></div>
+  <button id="btnInicio" onclick="irInicio()" style="display:none">← Início</button>
+  <button onclick="sair()">Sair</button>
+</header>
+
+<main>
+  <!-- Abrindo -->
+  <div id="telaAbrindo" class="tela ativa"><p id="subAbrindo" class="sub" style="text-align:center;margin-top:60px">Abrindo…</p></div>
+
+  <!-- Login -->
+  <div id="telaLogin" class="tela">
+    <div class="login">
+      <img class="mascote" alt="">
+      <h1 style="margin-top:12px">Sob Controle</h1>
+      <div id="blocoNomes">
+        <p class="sub">Quem é você?</p>
+        <div id="listaNomes" class="opcoes grande"></div>
+      </div>
+      <div id="blocoPin" style="display:none">
+        <p id="subPin" class="sub">Digite seu PIN</p>
+        <input id="pin" class="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off">
+        <button id="btnEntrar" class="btn largo" onclick="entrar()">Entrar</button>
+        <button class="link" onclick="escolherOutro()">Não é você?</button>
+      </div>
+      <div id="msgLogin" class="msg erro"></div>
+    </div>
+  </div>
+
+  <!-- Início: passo a passo do mês -->
+  <div id="telaInicio" class="tela">
+    <h1 id="ola">Olá!</h1>
+    <p class="sub" id="resumoInicio"></p>
+    <div class="passos">
+      <button id="p1" class="passo" onclick="irImportar()"><span class="n">1</span><b>Importar extratos</b><small id="p1s">CSV da conta Nubank</small></button>
+      <button id="p2" class="passo" onclick="irClassificar()"><span class="n">2</span><b>Classificar</b><small id="p2s"></small></button>
+      <button class="passo" disabled><span class="n">3</span><b>Fechar o mês</b><small>Em breve</small></button>
+      <button class="passo" disabled><span class="n">4</span><b>Visão do mês</b><small id="p4s">Em breve: Casa → negócio</small></button>
+    </div>
+    <div class="apoio">Categorias, palavras-chave, contas e regras do extrato: <a id="linkPlanilha" href="#" target="_blank" rel="noopener">abrir a planilha</a></div>
+    <div id="msgInicio" class="msg"></div>
+  </div>
+
+  <!-- 1 · Importar -->
+  <div id="telaImportar" class="tela">
+    <h1>1 · Importar extratos</h1>
+    <p class="sub">CSV da conta Nubank. Pode escolher vários meses de uma vez (uma conta por vez).</p>
+
+    <div id="impEscolher">
+      <label id="solta" class="solta" for="arq">
+        <b>Arraste os arquivos .csv aqui</b>
+        <span>ou clique para escolher</span>
+      </label>
+      <input id="arq" type="file" accept=".csv,text/csv" multiple style="display:none" onchange="arquivosEscolhidos(this.files)">
+    </div>
+
+    <div id="impConta" class="bloco" style="display:none">
+      <p id="impLido" style="margin-top:0"></p>
+      <h2>De qual conta?</h2>
+      <div id="impContas" class="opcoes grande"></div>
+      <button id="btnConferir" class="btn largo" onclick="conferir()" disabled>Conferir</button>
+      <button class="link" onclick="recomecarImport()">Escolher outros arquivos</button>
+    </div>
+
+    <div id="impConf" class="bloco" style="display:none">
+      <h2 id="impConfTit"></h2>
+      <div class="rolar"><table id="impTabela"></table></div>
+      <button id="btnGravarExt" class="btn largo" onclick="gravarExtrato()">Gravar</button>
+      <button class="link" onclick="recomecarImport()">Cancelar</button>
+    </div>
+
+    <div id="impFim" class="bloco" style="display:none">
+      <div id="impFimMsg" class="msg ok"></div>
+      <button class="btn" onclick="irClassificar()">Ir para 2 · Classificar</button>
+      <button class="btn sec" onclick="recomecarImport()">Importar outros arquivos</button>
+    </div>
+
+    <div id="msgImp" class="msg"></div>
+  </div>
+
+  <!-- 2 · Classificar -->
+  <div id="telaClassificar" class="tela">
+    <h1>2 · Classificar</h1>
+    <p class="sub">Agrupado por quem recebeu ou pagou. Um clique classifica o grupo. Desmarque as linhas que forem diferentes.</p>
+    <div class="topo">
+      <div class="num forte"><b id="cValor">—</b><small>sem classificar</small></div>
+      <div class="num"><b id="cLinhas">—</b><small>linhas · <span id="cGrupos">—</span> grupos</small></div>
+      <div class="num"><b id="cAuto">—</b><small>classificadas sozinhas</small></div>
+      <div class="num"><b id="cFeitas">—</b><small>classificadas por vocês</small></div>
+    </div>
+    <div class="filtro">Conta: <select id="fConta" onchange="desenharGrupos()"></select></div>
+    <div id="msgClas" class="msg"></div>
+    <div id="grupos"></div>
+  </div>
+
+  <p class="rodape">Sob Controle PC 0.2a <span id="verMotor"></span></p>
+</main>
+
+<script>
+  // ---------- Motor (Apps Script) — o mesmo do celular ----------
+  // COLE ENTRE AS ASPAS o link da implantação (App da Web), o que termina em /exec.
+  const APP_URL = 'COLE_AQUI_O_LINK_DO_MOTOR';
+  function api(acao, dados) {
+    return fetch(APP_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(Object.assign({ acao: acao }, dados || {}))
+    }).then(function (r) { return r.json(); });
+  }
+
+  const $ = function (id) { return document.getElementById(id); };
+  document.querySelectorAll('.mascote').forEach(function (i) { i.src = 'mascote.jpg'; });
+
+  const CHAVE = 'sobControleAparelho';   // mesma chave do celular (mesmo endereço)
+  function lerCodigo()      { try { return localStorage.getItem(CHAVE); } catch (e) { return null; } }
+  function guardarCodigo(c) { try { localStorage.setItem(CHAVE, c); } catch (e) {} }
+  function apagarCodigo()   { try { localStorage.removeItem(CHAVE); } catch (e) {} }
+
+  let RESUMO = null, PEND = null, nomeEscolhido = '';
+
+  function mostrar(id) {
+    document.querySelectorAll('.tela').forEach(function (t) { t.classList.remove('ativa'); });
+    $(id).classList.add('ativa');
+    const logado = id !== 'telaLogin' && id !== 'telaAbrindo';
+    $('topo').style.display = logado ? 'flex' : 'none';
+    $('btnInicio').style.display = (logado && id !== 'telaInicio') ? 'inline-block' : 'none';
+    window.scrollTo(0, 0);
+  }
+  function aviso(id, tipo, texto) { const m = $(id); m.className = 'msg ' + tipo; m.textContent = texto || ''; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function reais(v) { return (v < 0 ? '-' : '') + 'R$ ' + Math.abs(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+  // ---------- Entrada (nome + PIN), igual ao celular ----------
+  function iniciar() {
+    if (APP_URL.indexOf('/exec') < 0) { $('subAbrindo').textContent = 'Falta colar o link do motor no pc.html.'; return; }
+    const codigo = lerCodigo();
+    if (!codigo) { irLogin(); return; }
+    api('validar', { codigo: codigo })
+      .then(function (r) { if (r && r.ok) irInicio(); else { apagarCodigo(); irLogin(); } })
+      .catch(function () { irLogin('Sem conexão. Recarregue a página.'); });
+  }
+  function irLogin(msg) {
+    escolherOutro(); mostrar('telaLogin');
+    aviso('msgLogin', 'erro', msg || '');
+    const lista = $('listaNomes'); lista.innerHTML = '';
+    api('nomes').then(function (r) {
+      if (!r || !r.ok) { aviso('msgLogin', 'erro', 'Erro ao carregar os nomes.'); return; }
+      r.nomes.forEach(function (n) {
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = n;
+        b.onclick = function () { escolherNome(n); }; lista.appendChild(b);
+      });
+    }).catch(function () { aviso('msgLogin', 'erro', 'Sem conexão. Recarregue a página.'); });
+  }
+  function escolherNome(n) {
+    nomeEscolhido = n; $('subPin').textContent = 'Olá, ' + n + '! Digite seu PIN';
+    $('blocoNomes').style.display = 'none'; $('blocoPin').style.display = 'block';
+    aviso('msgLogin', 'erro', ''); setTimeout(function () { $('pin').focus(); }, 50);
+  }
+  function escolherOutro() {
+    nomeEscolhido = ''; $('pin').value = '';
+    $('blocoPin').style.display = 'none'; $('blocoNomes').style.display = 'block';
+  }
+  function entrar() {
+    const pin = $('pin').value.trim();
+    if (!pin) { aviso('msgLogin', 'erro', 'Digite o PIN.'); return; }
+    $('btnEntrar').disabled = true;
+    api('entrar', { pin: pin, nome: nomeEscolhido }).then(function (r) {
+      $('btnEntrar').disabled = false;
+      if (r && r.ok) { guardarCodigo(r.codigo); irInicio(); }
+      else { aviso('msgLogin', 'erro', (r && r.msg) || 'Não deu certo.'); $('pin').value = ''; }
+    }).catch(function () { $('btnEntrar').disabled = false; aviso('msgLogin', 'erro', 'Sem conexão. Tente de novo.'); });
+  }
+  $('pin').addEventListener('keyup', function (e) { if (e.key === 'Enter') entrar(); });
+  function sair() {
+    const c = lerCodigo(); apagarCodigo(); RESUMO = null; PEND = null;
+    irLogin(); if (c) api('sair', { codigo: c }).catch(function () {});
+  }
+
+  // ---------- Início ----------
+  function irInicio() {
+    mostrar('telaInicio'); $('resumoInicio').textContent = 'Carregando…';
+    api('pcResumo', { codigo: lerCodigo() }).then(function (r) {
+      if (!r || !r.ok) { if (r && /liberado/.test(r.msg || '')) { apagarCodigo(); irLogin(); } else aviso('msgInicio', 'erro', (r && r.msg) || 'Erro.'); return; }
+      RESUMO = r;
+      $('hdNome').textContent = r.nome; $('ola').textContent = 'Olá, ' + r.nome + '!';
+      $('verMotor').textContent = '· motor ' + r.versao;
+      $('linkPlanilha').href = r.planilhaUrl;
+      if (r.negocio) $('p4s').textContent = 'Em breve: Casa → ' + r.negocio;
+      $('resumoInicio').textContent = r.total
+        ? r.total + ' linhas de extrato na planilha' + (r.ultimaData ? ', até ' + r.ultimaData : '') + '.'
+        : 'Nenhum extrato importado ainda.';
+      $('p2s').textContent = r.pendentes ? r.pendentes + ' sem classificar · ' + reais(r.valorPendente) : (r.total ? 'Tudo classificado' : 'Depois de importar');
+      $('p1').classList.toggle('prox', !r.pendentes);
+      $('p2').classList.toggle('prox', !!r.pendentes);
+    }).catch(function () { aviso('msgInicio', 'erro', 'Sem conexão. Recarregue a página.'); });
+  }
+
+  // ============================================================
+  // 1 · IMPORTAR
+  // ============================================================
+  let LIDAS = [], contaEscolhida = '', NOVAS = [];
+
+  // Leitor de CSV (aceita campo entre aspas com vírgula dentro)
+  function lerCsv(texto) {
+    const linhas = []; let campo = '', linha = [], aspas = false;
+    texto = texto.replace(/^﻿/, '');
+    for (let i = 0; i < texto.length; i++) {
+      const c = texto[i];
+      if (aspas) {
+        if (c === '"' && texto[i + 1] === '"') { campo += '"'; i++; }
+        else if (c === '"') aspas = false;
+        else campo += c;
+      } else if (c === '"') aspas = true;
+      else if (c === ',') { linha.push(campo); campo = ''; }
+      else if (c === '\n' || c === '\r') {
+        if (c === '\r' && texto[i + 1] === '\n') i++;
+        linha.push(campo); campo = '';
+        if (linha.length > 1 || linha[0] !== '') linhas.push(linha);
+        linha = [];
+      } else campo += c;
+    }
+    if (campo !== '' || linha.length) { linha.push(campo); linhas.push(linha); }
+    return linhas;
+  }
+  function semAcento(t) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim(); }
+
+  // Nunca mandar número de conta nem documento:
+  //  "Conta: 89192020-9" vira "Conta: ••••0209"; CPF com pontos e qualquer sequência de 8+ números viram "••••" + 4 últimos
+  function mascarar(t) {
+    return String(t || '')
+      .replace(/(Conta:\s*)([0-9][0-9.\-]*)/gi, function (m, a, n) { const d = n.replace(/\D/g, ''); return a + '••••' + d.slice(-4); })
+      .replace(/\d{3}\.\d{3}\.\d{3}-\d{2}/g, function (m) { return '••••' + m.replace(/\D/g, '').slice(-4); })
+      .replace(/\d{8,}/g, function (m) { return '••••' + m.slice(-4); });
+  }
+
+  // Quem recebeu ou pagou (para agrupar)
+  function grupoDe(h) {
+    const s = String(h || '').replace(/\s+/g, ' ').trim();
+    let m = /^Compra no (débito|crédito)\s*-\s*(.+)$/i.exec(s);
+    if (m) return m[2].trim().slice(0, 80);
+    if (/^Valor adicionado na conta por cartão de crédito/i.test(s)) return 'Pix no crédito';
+    m = /^(Transferência (enviada|recebida)( pelo Pix)?|Reembolso recebido pelo Pix|Pagamento de boleto efetuado|Pagamento efetuado)\s*-\s*(.+)$/i.exec(s);
+    if (m) return m[4].split(' - ')[0].trim().slice(0, 80);
+    return s.slice(0, 80);
+  }
+
+  function lerArquivo(f) {
+    return new Promise(function (ok, falha) {
+      const fr = new FileReader();
+      fr.onload = function () { ok(fr.result); };
+      fr.onerror = function () { falha(new Error('leitura')); };
+      fr.readAsText(f, 'utf-8');
+    });
+  }
+
+  function arquivosEscolhidos(lista) {
+    const arqs = Array.prototype.slice.call(lista || []);
+    $('arq').value = '';
+    if (!arqs.length) return;
+    aviso('msgImp', 'ok', '');
+    Promise.all(arqs.map(lerArquivo)).then(function (textos) {
+      const todas = [], vistos = {};
+      for (let k = 0; k < textos.length; k++) {
+        const t = lerCsv(textos[k]);
+        const cab = (t[0] || []).map(semAcento).join(',');
+        if (cab !== 'data,valor,identificador,descricao') {
+          aviso('msgImp', 'erro', 'Não reconheci o arquivo ' + (k + 1) + '. Por enquanto leio o extrato da conta Nubank (CSV com Data, Valor, Identificador e Descrição).');
+          return;
+        }
+        for (let i = 1; i < t.length; i++) {
+          const l = t[i]; if (l.length < 4) continue;
+          const d = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(l[0]).trim());
+          const valor = Math.round(parseFloat(String(l[1]).trim()) * 100) / 100;
+          const ident = String(l[2]).trim();
+          if (!d || !isFinite(valor) || !ident) continue;
+          const idBanco = ident + (valor < 0 ? '-' : '+');
+          if (vistos[idBanco]) continue;              // o mesmo mês escolhido duas vezes
+          vistos[idBanco] = true;
+          const hist = mascarar(l.slice(3).join(','));
+          todas.push({ data: d[3] + '-' + d[2] + '-' + d[1], dataBr: d[1] + '/' + d[2] + '/' + d[3], valor: valor, idBanco: idBanco, historico: hist, grupo: grupoDe(hist) });
+        }
+      }
+      if (!todas.length) { aviso('msgImp', 'erro', 'Nenhuma linha encontrada.'); return; }
+      todas.sort(function (a, b) { return a.data < b.data ? -1 : a.data > b.data ? 1 : 0; });
+      LIDAS = todas; contaEscolhida = '';
+      $('impLido').innerHTML = '<b>' + arqs.length + (arqs.length > 1 ? ' arquivos' : ' arquivo') + '</b> · ' + todas.length + ' linhas · de ' + todas[0].dataBr + ' a ' + todas[todas.length - 1].dataBr;
+      const div = $('impContas'); div.innerHTML = '';
+      (RESUMO && RESUMO.contasImportaveis || []).forEach(function (c) {
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = c;
+        b.onclick = function () {
+          contaEscolhida = c; div.querySelectorAll('button').forEach(function (x) { x.classList.remove('sel'); });
+          b.classList.add('sel'); $('btnConferir').disabled = false;
+        };
+        div.appendChild(b);
+      });
+      $('btnConferir').disabled = true;
+      $('impEscolher').style.display = 'none'; $('impConta').style.display = 'block';
+    }).catch(function () { aviso('msgImp', 'erro', 'Não consegui ler o arquivo.'); });
+  }
+
+  function conferir() {
+    if (!contaEscolhida) return;
+    $('btnConferir').disabled = true; aviso('msgImp', 'aviso', 'Conferindo com a planilha…');
+    api('extratoConferir', { codigo: lerCodigo(), conta: contaEscolhida, ids: LIDAS.map(function (l) { return l.idBanco; }) })
+      .then(function (r) {
+        $('btnConferir').disabled = false;
+        if (!r || !r.ok) { aviso('msgImp', 'erro', (r && r.msg) || 'Erro.'); return; }
+        aviso('msgImp', 'ok', '');
+        const ja = {}; r.existentes.forEach(function (id) { ja[id] = true; });
+        NOVAS = LIDAS.filter(function (l) { return !ja[l.idBanco]; });
+        const rep = LIDAS.length - NOVAS.length;
+        $('impConfTit').textContent = contaEscolhida + ' · ' + NOVAS.length + ' novas · ' + rep + ' já importadas';
+        let h = '<tr><th>Data</th><th class="v">Valor</th><th>Quem</th><th>Histórico do banco</th></tr>';
+        NOVAS.forEach(function (l) {
+          h += '<tr><td>' + l.dataBr + '</td><td class="v ' + (l.valor < 0 ? 'neg' : 'pos') + '">' + reais(l.valor) + '</td><td>' + esc(l.grupo) + '</td><td>' + esc(l.historico) + '</td></tr>';
+        });
+        if (!NOVAS.length) h += '<tr><td colspan="4">Nada novo: tudo já está na planilha.</td></tr>';
+        $('impTabela').innerHTML = h;
+        $('btnGravarExt').disabled = !NOVAS.length;
+        $('impConta').style.display = 'none'; $('impConf').style.display = 'block';
+      }).catch(function () { $('btnConferir').disabled = false; aviso('msgImp', 'erro', 'Sem conexão. Tente de novo.'); });
+  }
+
+  function gravarExtrato() {
+    const btn = $('btnGravarExt'); btn.disabled = true; btn.textContent = 'Gravando…';
+    const linhas = NOVAS.map(function (l) { return { data: l.data, valor: l.valor, idBanco: l.idBanco, historico: l.historico, grupo: l.grupo }; });
+    api('extratoImportar', { codigo: lerCodigo(), conta: contaEscolhida, linhas: linhas }).then(function (r) {
+      btn.textContent = 'Gravar';
+      if (!r || !r.ok) { btn.disabled = false; aviso('msgImp', 'erro', (r && r.msg) || 'Não gravou.'); return; }
+      let t = r.gravadas + ' linhas gravadas · ' + r.automaticas + ' classificadas sozinhas';
+      if (r.pares) t += ' · ' + r.pares + (r.pares > 1 ? ' transferências casadas' : ' transferência casada');
+      if (r.repetidas) t += ' · ' + r.repetidas + ' já estavam na planilha';
+      $('impFimMsg').textContent = t;
+      $('impConf').style.display = 'none'; $('impFim').style.display = 'block';
+      PEND = null;
+    }).catch(function () { btn.disabled = false; btn.textContent = 'Gravar'; aviso('msgImp', 'erro', 'Sem conexão. Confira na planilha antes de tentar de novo.'); });
+  }
+
+  function recomecarImport() {
+    LIDAS = []; NOVAS = []; contaEscolhida = '';
+    ['impConta', 'impConf', 'impFim'].forEach(function (id) { $(id).style.display = 'none'; });
+    $('impEscolher').style.display = 'block'; aviso('msgImp', 'ok', '');
+  }
+  function irImportar() { recomecarImport(); mostrar('telaImportar'); }
+
+  // Arrastar e soltar
+  (function () {
+    const z = $('solta');
+    ['dragenter', 'dragover'].forEach(function (ev) { z.addEventListener(ev, function (e) { e.preventDefault(); z.classList.add('em'); }); });
+    ['dragleave', 'drop'].forEach(function (ev) { z.addEventListener(ev, function (e) { e.preventDefault(); z.classList.remove('em'); }); });
+    z.addEventListener('drop', function (e) { arquivosEscolhidos(e.dataTransfer.files); });
+  })();
+
+  // ============================================================
+  // 2 · CLASSIFICAR
+  // ============================================================
+  let GRUPOS = [];
+
+  function irClassificar() {
+    mostrar('telaClassificar'); aviso('msgClas', 'aviso', 'Carregando…'); $('grupos').innerHTML = '';
+    api('extratoPendentes', { codigo: lerCodigo() }).then(function (r) {
+      if (!r || !r.ok) { aviso('msgClas', 'erro', (r && r.msg) || 'Erro.'); return; }
+      aviso('msgClas', 'ok', '');
+      PEND = r;
+      const contas = {}; r.linhas.forEach(function (l) { contas[l.conta] = true; });
+      const sel = $('fConta'), atual = sel.value;
+      sel.innerHTML = '<option value="">Todas</option>' + Object.keys(contas).sort().map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('');
+      if (contas[atual]) sel.value = atual;
+      $('cAuto').textContent = r.automaticas; $('cFeitas').textContent = r.classificadas;
+      desenharGrupos();
+    }).catch(function () { aviso('msgClas', 'erro', 'Sem conexão. Recarregue a página.'); });
+  }
+
+  // Sugere a categoria pelas palavras-chave da aba Categorias (palavra mais longa ganha)
+  function sugerirCategoria(texto) {
+    const t = ' ' + semAcento(texto).replace(/[^a-z0-9]+/g, ' ') + ' ';
+    let melhor = '', tam = 0;
+    (PEND.categorias || []).forEach(function (c) {
+      c.palavras.forEach(function (p) {
+        const pn = semAcento(p).replace(/[^a-z0-9]+/g, ' ').trim();
+        if (pn && t.indexOf(' ' + pn + ' ') >= 0 && pn.length > tam) { melhor = c.nome; tam = pn.length; }
+      });
+    });
+    return melhor;
+  }
+
+  function desenharGrupos() {
+    if (!PEND) return;
+    const filtro = $('fConta').value;
+    const mapa = {};
+    PEND.linhas.forEach(function (l) {
+      if (filtro && l.conta !== filtro) return;
+      const sentido = l.valor < 0 ? 'Saída' : 'Entrada';
+      const k = semAcento(l.grupo) + '|' + sentido;
+      if (!mapa[k]) mapa[k] = { grupo: l.grupo, sentido: sentido, linhas: [], total: 0 };
+      mapa[k].linhas.push(l); mapa[k].total += l.valor;
+    });
+    GRUPOS = Object.keys(mapa).map(function (k) { return mapa[k]; })
+      .sort(function (a, b) { return Math.abs(b.total) - Math.abs(a.total); });
+
+    let valor = 0, n = 0;
+    GRUPOS.forEach(function (g) { valor += Math.abs(g.total); n += g.linhas.length; });
+    $('cValor').textContent = reais(valor); $('cLinhas').textContent = n; $('cGrupos').textContent = GRUPOS.length;
+
+    const caixa = $('grupos'); caixa.innerHTML = '';
+    if (!GRUPOS.length) { aviso('msgClas', 'ok', 'Tudo classificado.'); return; }
+
+    GRUPOS.forEach(function (g, gi) {
+      g.etq = ''; g.tipo = g.sentido; g.cat = sugerirCategoria(g.grupo);
+      const div = document.createElement('div');
+      div.className = 'grupo ' + (g.sentido === 'Saída' ? 'saida' : 'entrada');
+      const etqs = PEND.etiquetas.map(function (e) { return '<button type="button" data-e="' + esc(e) + '">' + esc(e) + '</button>'; }).join('');
+      const tipos = PEND.tipos.map(function (t) { return '<option' + (t === g.tipo ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('');
+      const cats = '<option value="">Categoria…</option>' + PEND.categorias.map(function (c) { return '<option' + (c.nome === g.cat ? ' selected' : '') + '>' + esc(c.nome) + '</option>'; }).join('');
+      let linhas = '<table><tr><th></th><th>Data</th><th>Conta</th><th class="v">Valor</th><th>Histórico do banco</th></tr>';
+      g.linhas.forEach(function (l, li) {
+        linhas += '<tr><td><input type="checkbox" checked data-li="' + li + '"></td><td>' + l.data + '</td><td>' + esc(l.conta) + '</td><td class="v ' + (l.valor < 0 ? 'neg' : 'pos') + '">' + reais(l.valor) + '</td><td>' + esc(l.historico) + '</td></tr>';
+      });
+      linhas += '</table>';
+      div.innerHTML =
+        '<div class="cab"><b>' + esc(g.grupo) + '</b><span>' + g.sentido + ' · ' + g.linhas.length + '×</span><span class="tot">' + reais(Math.abs(g.total)) + '</span></div>' +
+        '<div class="ctl"><div class="opcoes etq">' + etqs + '</div>' +
+        '<select class="tipo">' + tipos + '</select><select class="cat">' + cats + '</select>' +
+        '<label class="lemb"><input type="checkbox" class="lembrar" checked> lembrar</label>' +
+        '<button class="btn ok" disabled>Classificar ' + g.linhas.length + '</button>' +
+        '<button class="link ver">ver linhas</button></div>' +
+        '<div class="linhas" style="display:none">' + linhas + '</div>' +
+        '<div class="msg"></div>';
+      caixa.appendChild(div);
+
+      const btnOk = div.querySelector('.btn.ok');
+      const marcadas = function () { return Array.prototype.filter.call(div.querySelectorAll('input[data-li]'), function (c) { return c.checked; }); };
+      const atualizar = function () {
+        const n = marcadas().length;
+        const neutro = PEND.neutros.indexOf(g.tipo) >= 0;
+        btnOk.textContent = 'Classificar ' + n;
+        btnOk.disabled = !n || (!neutro && !g.etq);
+      };
+      div.querySelectorAll('.etq button').forEach(function (b) {
+        b.onclick = function () {
+          g.etq = b.dataset.e;
+          div.querySelectorAll('.etq button').forEach(function (x) { x.classList.toggle('sel', x === b); });
+          atualizar();
+        };
+      });
+      div.querySelector('.tipo').onchange = function (e) { g.tipo = e.target.value; atualizar(); };
+      div.querySelector('.cat').onchange = function (e) { g.cat = e.target.value; };
+      div.querySelectorAll('input[data-li]').forEach(function (c) {
+        c.onchange = function () {
+          // Desmarcou alguma linha: não vira regra (o grupo não é todo igual)
+          const todas = marcadas().length === g.linhas.length;
+          div.querySelector('.lembrar').checked = todas;
+          atualizar();
+        };
+      });
+      div.querySelector('.ver').onclick = function () {
+        const l = div.querySelector('.linhas'); const ab = l.style.display === 'none';
+        l.style.display = ab ? 'block' : 'none'; this.textContent = ab ? 'esconder linhas' : 'ver linhas';
+      };
+      btnOk.onclick = function () {
+        const ids = marcadas().map(function (c) { return g.linhas[Number(c.dataset.li)].id; });
+        btnOk.disabled = true; btnOk.textContent = 'Gravando…';
+        api('extratoClassificar', { codigo: lerCodigo(), dados: {
+          ids: ids, tipo: g.tipo, etiqueta: g.etq, categoria: g.cat,
+          lembrar: div.querySelector('.lembrar').checked, grupo: g.grupo, sentido: g.sentido
+        } }).then(function (r) {
+          if (!r || !r.ok) { atualizar(); const m = div.querySelector('.msg'); m.className = 'msg erro'; m.textContent = (r && r.msg) || 'Não gravou.'; return; }
+          // Tira da tela as linhas classificadas e redesenha (sem buscar tudo de novo)
+          const feitos = {}; ids.forEach(function (id) { feitos[id] = true; });
+          PEND.linhas = PEND.linhas.filter(function (l) { return !feitos[l.id]; });
+          PEND.classificadas += r.feitos; $('cFeitas').textContent = PEND.classificadas;
+          desenharGrupos();
+        }).catch(function () { atualizar(); const m = div.querySelector('.msg'); m.className = 'msg erro'; m.textContent = 'Sem conexão. Tente de novo.'; });
+      };
+      atualizar();
+    });
+  }
+
+  iniciar();
+</script>
+</body>
+</html>
